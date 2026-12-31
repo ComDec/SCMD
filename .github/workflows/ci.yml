@@ -1,0 +1,58 @@
+name: Tests and distributions
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+jobs:
+  portable:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        include:
+          - os: macos-latest
+            python: "3.12"
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install ".[dev]"
+      - run: python -m pytest -v
+      - run: python -m build
+      - name: Exercise the installed wheel outside the source tree
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel"
+          source "$RUNNER_TEMP/wheel/bin/activate"
+          python -m pip install dist/*.whl
+          cd "$RUNNER_TEMP/wheel"
+          scmd --version
+          scmd eval "$GITHUB_WORKSPACE"/examples/water.xyz --solvent dma -o "$RUNNER_TEMP/water.json"
+          scmd audit "$GITHUB_WORKSPACE"/examples/sample_pinned_contact.xyz
+          scmd kinetics "$GITHUB_WORKSPACE"/examples/monomer_dimer.json
+          python "$GITHUB_WORKSPACE"/examples/01_contact_scan.py
+          python "$GITHUB_WORKSPACE"/examples/03_monomer_dimer_kinetics.py
+          python "$GITHUB_WORKSPACE"/examples/quickstart.py
+          python "$GITHUB_WORKSPACE"/benchmarks/run_benchmarks.py
+      - name: Check source distribution
+        run: |
+          tar -tzf dist/*.tar.gz > "$RUNNER_TEMP/contents"
+          grep -q '/CITATION.cff$' "$RUNNER_TEMP/contents"
+          grep -q '/docs/theory.md$' "$RUNNER_TEMP/contents"
+          if grep -E '\.pyc$|/__pycache__/' "$RUNNER_TEMP/contents"; then exit 1; fi
+          tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"/smooth_smd_toolkit-*
+          python -m pytest -v
+  pyscf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[test,pyscf]"
+      - run: python -m pytest -v
+      - run: python examples/02_pyscf_water_smd.py

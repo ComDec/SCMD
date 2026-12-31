@@ -1,0 +1,6 @@
+recursive-include examples *.xyz *.json *.py
+recursive-include benchmarks *.xyz *.json *.py *.md
+recursive-include tests *.py *.json
+include CITATION.cff CONTRIBUTING.md
+recursive-include docs *.md *.svg
+global-exclude *.py[cod] __pycache__
